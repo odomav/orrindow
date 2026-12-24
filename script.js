@@ -1,1 +1,31 @@
-const landing=document.querySelector('.landing');const field=document.querySelector('.light-field');const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;function reveal(x,y){const box=field.getBoundingClientRect();const px=Math.max(5,Math.min(95,(x-box.left)/box.width*100));const py=Math.max(0,Math.min(95,(y-box.top)/box.height*100));field.style.setProperty('--x',`${px}%`);field.style.setProperty('--y',`${py}%`);field.style.setProperty('--h',`${26+Math.round(px*.21)}`);landing.classList.add('is-lit')}if(!reduced){field.addEventListener('pointermove',e=>reveal(e.clientX,e.clientY));field.addEventListener('pointerleave',()=>landing.classList.remove('is-lit'));field.addEventListener('touchmove',e=>{const t=e.touches[0];reveal(t.clientX,t.clientY)},{passive:true})}
+const stage = document.querySelector('.stage-art');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+if (stage && !reducedMotion) {
+  let frame = 0;
+  let nextTilt = 0;
+
+  stage.addEventListener('pointermove', (event) => {
+    const bounds = stage.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    nextTilt = Math.max(-8, Math.min(8, (x - 0.5) * 16));
+    stage.style.setProperty('--light-x', `${Math.round(x * 100)}%`);
+    stage.style.setProperty('--light-y', `${Math.round(y * 100)}%`);
+    stage.classList.add('is-active');
+
+    if (!frame) {
+      frame = requestAnimationFrame(() => {
+        stage.style.setProperty('--tilt', `${nextTilt}deg`);
+        frame = 0;
+      });
+    }
+  });
+
+  stage.addEventListener('pointerleave', () => {
+    stage.style.setProperty('--light-x', '50%');
+    stage.style.setProperty('--light-y', '42%');
+    stage.style.setProperty('--tilt', '0deg');
+    stage.classList.remove('is-active');
+  });
+}
