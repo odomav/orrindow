@@ -4,26 +4,38 @@
   const motionButton = document.getElementById('motion');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const names = buttons.map((b) => b.dataset.cue);
-  const RIG = 6; // overhead lamps; the same number again stand on the floor
-  const LAMPS = RIG * 2;
+  const RIG = 7; // overhead fixtures
+  const LAMPS = RIG + 6; // plus six floor uplights
 
-  // Each lamp: source x, source y, target x, target y, spread, red, green, blue, power.
-  // Positions are fractions of the screen, with y = 0 at the bottom.
-  const cues = {
+  // Every fixture has one permanent position. A cue only changes where it
+  // points, its colour and how bright it is; a fixture at zero power is off.
+  // Overhead positions, left to right. The fourth, dead centre, is theatre only.
+  const HANG = [.08, .248, .416, .50, .584, .752, .92];
+  // Per fixture: aim x, spread, red, green, blue, power.
+  const focus = {
     theatre: [
-      [.04, 1.06, .46, .24, .11, .16, .24, 1.0, .95],
-      [.20, 1.08, .34, .24, .07, .55, .16, .80, .55],
-      [.50, 1.12, .50, .24, .09, 1.0, .72, .42, .90],
-      [.50, 1.12, .50, .24, .035, 1.0, .88, .70, .45],
-      [.80, 1.08, .66, .24, .07, .95, .20, .30, .55],
-      [.96, 1.06, .54, .24, .11, 1.0, .50, .14, .85],
+      [.46, .11, .16, .24, 1.0, .95],
+      [.34, .07, .55, .16, .80, .55],
+      [.416, .045, .80, .86, 1.0, 0],
+      [.50, .085, 1.0, .76, .48, 1.2],
+      [.584, .045, .50, .70, 1.0, 0],
+      [.66, .07, .95, .20, .30, .55],
+      [.54, .11, 1.0, .50, .14, .85],
     ],
-    corporate: [.08, .248, .416, .584, .752, .92].map((x, i) =>
-      [x, 1.08, x, .24, .045, i % 2 ? .50 : .80, i % 2 ? .70 : .86, 1.0, .72]),
+    corporate: HANG.map((x, i) => {
+      if (i === 3) return [x, .06, 1.0, .76, .48, 0];
+      const cool = [0, 2, 5].includes(i);
+      return [x, .045, cool ? .80 : .50, cool ? .86 : .70, 1.0, .72];
+    }),
   };
-
+  // Each lamp as drawn: source x, source y, target x, target y, spread, rgb, power.
+  // Positions are fractions of the screen, with y = 0 at the bottom.
+  const cues = {};
+  Object.entries(focus).forEach(([name, list]) => {
+    cues[name] = list.map(([aimX, ...rest], i) => [HANG[i], 1.1, aimX, .24, ...rest]);
+  });
   // Floor uplights never move. The environmental cue only switches them on.
-  const uplights = [.09, .25, .40, .60, .75, .91].map((x, i) => {
+  const uplights = [.075, .265, .405, .595, .735, .925].map((x, i) => {
     const c = i % 2 ? [.95, .22, .50] : [.05, .85, .66];
     return [x, .22, x, 1.0, .075, c[0], c[1], c[2], .95];
   });
@@ -104,13 +116,12 @@ if (name !== cue) {
         float s = spread[i] * wide;
         float rig = i < ${RIG} ? 1. : 0.;
         float t = tilt * rig;
-        // The fixture stays where it hangs; this is the point its lens sits at.
-        vec2 head = mix(a, b, clamp((a.y - .93) / max(a.y - b.y, .001), 0., 1.));
-        // Tilting up and out: the beam swings aside and foreshortens toward us.
-        b.x += (i < ${RIG / 2} ? -.3 : .3) * asp * t;
-        s *= 1. + 2.5 * t;
-        float reach = mix(3., .08, t);
-        float air = beam(p, a, b, s) * haze * (1. - smoothstep(reach * .5, reach, length(p - a))) * (1. - t * t * t * rig);
+        // Tilting toward the viewer: the beam alone wafts out, widens and fades.
+        // It keeps its origin above the screen, so no fixture is ever drawn.
+        b.x += sign(path[i].x - .5) * .32 * asp * t;
+        s *= 1. + 2.6 * t;
+        float fade = 1. - smoothstep(.12, .95, t);
+        float air = beam(p, a, b, s) * haze * mix(1., fade, rig);
         if (i >= ${RIG}) air *= .45 + wall * 1.15;
         float lit = air * (1. - below);
         // Where a downward beam meets the floor it leaves a pool.
@@ -123,13 +134,6 @@ if (name !== cue) {
         lit += beam(m, a, b, s * 1.5) * below * (1. - down) * .25 * exp((uv.y - floorY) * 9.);
         col += tint[i].rgb * tint[i].a * lit;
 
-        // Looking into the lens as the head comes round to face us.
-        float flare = (t * t * (1. - t) * 6.75 + .08 * t) * rig;
-        vec2 g = p - head;
-        float core = exp(-dot(g, g) / (.00004 + .0007 * flare));
-        float halo = exp(-dot(g, g) / (.001 + .012 * flare)) * .35;
-        float streak = exp(-abs(g.y) * 260.) * exp(-abs(g.x) * 14.) * .45;
-        col += mix(tint[i].rgb, vec3(1.), core * .7) * flare * (core * 1.6 + halo + streak);
       }
 
       // Follow spot, steered by the visitor.
