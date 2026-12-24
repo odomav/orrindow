@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: orrindow
+    runtime: static
+    buildCommand: echo "Orrindow landing page ready"
+    staticPublishPath: .
+    domains:
+      - orrindow.com
+      - www.orrindow.com
