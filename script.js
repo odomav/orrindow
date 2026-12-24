@@ -30,13 +30,20 @@
 
   let cue = 'theatre';
   const lamps = cues.theatre.map((l) => l.slice());
-  let split = 0; // 0: overhead lamps in place, 1: parted and off stage
+  let tilt = 0; // 0: overhead lamps on the stage, 1: heads turned up at the viewer
   let glow = 0; // floor uplight level
+  const DURATION = 3.2; // seconds, the same for every change of cue
+  let progress = 1;
+  let from = null;
   let auto = !reduced.matches;
   let paused = reduced.matches;
   let nextCue = 0;
 
   const setCue = (name) => {
+if (name !== cue) {
+      from = { lamps: lamps.map((l) => l.slice()), tilt, glow };
+      progress = 0;
+    }
     cue = name;
     document.body.dataset.cue = name;
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cue === name)));
@@ -54,7 +61,7 @@
   const fragment = `
     precision highp float;
     uniform vec2 res;
-    uniform float time, floorY, glow, spot;
+    uniform float time, floorY, glow, spot, tilt;
     uniform vec2 aim;
     uniform vec4 path[${LAMPS}];
     uniform vec4 tint[${LAMPS}];
@@ -95,18 +102,34 @@
         vec2 a = vec2(path[i].x * asp, path[i].y);
         vec2 b = vec2(path[i].z * asp, path[i].w);
         float s = spread[i] * wide;
-        float air = beam(p, a, b, s) * haze;
+        float rig = i < ${RIG} ? 1. : 0.;
+        float t = tilt * rig;
+        // The fixture stays where it hangs; this is the point its lens sits at.
+        vec2 head = mix(a, b, clamp((a.y - .93) / max(a.y - b.y, .001), 0., 1.));
+        // Tilting up and out: the beam swings aside and foreshortens toward us.
+        b.x += (i < ${RIG / 2} ? -.3 : .3) * asp * t;
+        s *= 1. + 2.5 * t;
+        float reach = mix(3., .08, t);
+        float air = beam(p, a, b, s) * haze * (1. - smoothstep(reach * .5, reach, length(p - a))) * (1. - t * t * t * rig);
         if (i >= ${RIG}) air *= .45 + wall * 1.15;
         float lit = air * (1. - below);
         // Where a downward beam meets the floor it leaves a pool.
         float down = step(b.y + .2, a.y);
         float hit = mix(b.x, a.x, (floorY - b.y) / max(a.y - b.y, .001));
         vec2 q = vec2((p.x - hit) / (s * 1.35), (uv.y - floorY + .012) / .028);
-        lit += exp(-dot(q, q)) * down * .7 * mix(1., .25, below);
+        lit += exp(-dot(q, q)) * down * .7 * mix(1., .25, below) * (1. - t) * (1. - t);
         // A dim reflection for lamps that stand on the floor.
         vec2 m = vec2(p.x, 2. * floorY - p.y);
         lit += beam(m, a, b, s * 1.5) * below * (1. - down) * .25 * exp((uv.y - floorY) * 9.);
         col += tint[i].rgb * tint[i].a * lit;
+
+        // Looking into the lens as the head comes round to face us.
+        float flare = (t * t * (1. - t) * 6.75 + .08 * t) * rig;
+        vec2 g = p - head;
+        float core = exp(-dot(g, g) / (.00004 + .0007 * flare));
+        float halo = exp(-dot(g, g) / (.001 + .012 * flare)) * .35;
+        float streak = exp(-abs(g.y) * 260.) * exp(-abs(g.x) * 14.) * .45;
+        col += mix(tint[i].rgb, vec3(1.), core * .7) * flare * (core * 1.6 + halo + streak);
       }
 
       // Follow spot, steered by the visitor.
@@ -142,7 +165,7 @@
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     uniforms = {};
-    ['res', 'time', 'floorY', 'glow', 'spot', 'aim', 'path', 'tint', 'spread'].forEach((n) => {
+    ['res', 'time', 'floorY', 'glow', 'tilt', 'spot', 'aim', 'path', 'tint', 'spread'].forEach((n) => {
       uniforms[n] = gl.getUniformLocation(program, n);
     });
     return true;
@@ -184,39 +207,42 @@
       clock += dt;
       if (auto) {
         nextCue += dt;
-        if (nextCue > 7) { nextCue = 0; setCue(names[(names.indexOf(cue) + 1) % names.length]); }
+        if (nextCue > 8) { nextCue = 0; setCue(names[(names.indexOf(cue) + 1) % names.length]); }
       }
     }
     const still = reduced.matches || paused;
-    const ease = still ? 1 : 1 - Math.exp(-dt * 2.6);
     const floorShift = floorY - .24;
     const path = [], tint = [], spread = [];
     const outdoors = cue === 'environmental';
-    // Overhead lamps part to either side; on the way back they close in again.
-    split += ((outdoors ? 1 : 0) - split) * (still ? 1 : 1 - Math.exp(-dt * 1.6));
-    // The uplights come on once the overhead lamps are on their way out.
-    const wanted = outdoors && (still || split > .35) ? 1 : 0;
-    glow += (wanted - glow) * (still ? 1 : 1 - Math.exp(-dt * (outdoors ? 1.8 : 3.5)));
-    const add = (lamp, x, power, i) => {
+    const smooth = (a, b, v) => { const n = Math.min(1, Math.max(0, (v - a) / (b - a))); return n * n * (3 - 2 * n); };
+    progress = still ? 1 : Math.min(1, progress + dt / DURATION);
+    const ease = smooth(0, 1, progress);
+    const mix = (a, b, n) => a + (b - a) * n;
+    if (from) {
+      // Heads keep their last aim while outdoors, and only tilt.
+      if (!outdoors) lamps.forEach((lamp, i) => cues[cue][i].forEach((v, k) => { lamp[k] = mix(from.lamps[i][k], v, ease); }));
+      tilt = mix(from.tilt, outdoors ? 1 : 0, ease);
+      glow = mix(from.glow, outdoors ? 1 : 0, outdoors ? smooth(.3, 1, progress) : smooth(0, .7, progress));
+      if (progress === 1) from = null;
+    }
+    const add = (lamp, power, i) => {
       const sway = reduced.matches ? 0 : Math.sin(clock * .35 + i * 1.7) * .014;
       const up = lamp[3] > lamp[1];
-      path.push(lamp[0] + x, up ? lamp[1] + floorShift : lamp[1], lamp[2] + x + (up ? 0 : sway), up ? lamp[3] : lamp[3] + floorShift);
+      path.push(lamp[0], up ? lamp[1] + floorShift : lamp[1], lamp[2] + (up ? 0 : sway), up ? lamp[3] : lamp[3] + floorShift);
       spread.push(lamp[4]);
       tint.push(lamp[5], lamp[6], lamp[7], lamp[8] * power);
     };
-    lamps.forEach((lamp, i) => {
-      if (!outdoors) cues[cue][i].forEach((value, k) => { lamp[k] += (value - lamp[k]) * ease; });
-      add(lamp, (i < RIG / 2 ? -1.3 : 1.3) * split, 1 - split * split, i);
-    });
-    uplights.forEach((lamp, i) => add(lamp, 0, glow, i));
+    lamps.forEach((lamp, i) => add(lamp, 1, i));
+    uplights.forEach((lamp, i) => add(lamp, glow, i));
     aim.x += (aim.tx - aim.x) * Math.min(1, dt * 6);
     aim.y += (aim.ty - aim.y) * Math.min(1, dt * 6);
-    aim.on += ((still || outdoors ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * 3));
+    aim.on += ((still ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * 3));
 
     gl.uniform2f(uniforms.res, canvas.width, canvas.height);
     gl.uniform1f(uniforms.time, clock);
     gl.uniform1f(uniforms.floorY, floorY);
     gl.uniform1f(uniforms.glow, glow);
+    gl.uniform1f(uniforms.tilt, tilt);
     gl.uniform1f(uniforms.spot, aim.on);
     gl.uniform2f(uniforms.aim, aim.x, aim.y);
     gl.uniform4fv(uniforms.path, path);
