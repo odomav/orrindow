@@ -2,52 +2,43 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080b10">
-  <meta name="description" content="Orrin Dow creates lighting for theatre, corporate events, and environments. Launching 2027.">
-  <title>Orrin Dow — Lighting, launching 2027</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261224b">
-  <script defer src="/script.js?v=20261224b"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05060d">
+  <meta name="description" content="Orrin Dow: theatre, corporate and environmental lighting. A lighting division of Odom Audio Visual, Inc. Launching 2027.">
+  <title>Orrin Dow | Lighting design, launching 2027</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2305060d'/%3E%3Cpath d='M16 5 27 27H5Z' fill='%23ffd29a'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=2027a">
+  <script defer src="/script.js?v=2027a"></script>
 </head>
-<body>
-  <main class="landing" id="landing">
-    <header class="masthead">
-      <a class="wordmark" href="#landing" aria-label="Orrin Dow home">ORRIN <span>DOW</span></a>
-      <div class="masthead-meta"><span>LIGHTING DESIGN</span><span class="meta-rule"></span><span>HUDSON VALLEY · EVERYWHERE</span></div>
+<body data-cue="theatre">
+  <canvas id="light" aria-hidden="true"></canvas>
+  <main class="page">
+    <header class="top">
+      <p>Launching 2027</p>
+      <button type="button" class="motion" id="motion" hidden>Pause motion</button>
     </header>
 
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="status-light"></span> A NEW LIGHTING PRACTICE</p>
-        <h1 id="hero-title">Light<br><span>in motion.</span></h1>
-        <div class="hero-baseline">
-          <p class="launch">LAUNCHING <strong>2027</strong></p>
-          <p class="disciplines">THEATRE <i>·</i> CORPORATE <i>·</i> ENVIRONMENTS</p>
-        </div>
-      </div>
+    <div class="title">
+      <h1><span>Orrin</span> <span>Dow</span></h1>
+      <p>Lighting design</p>
+    </div>
 
-      <div class="stage-art" aria-hidden="true">
-        <div class="stage-grid"></div>
-        <div class="stage-rig"><span></span><span></span><span></span></div>
-        <div class="beam beam-one"></div>
-        <div class="beam beam-two"></div>
-        <div class="beam beam-three"></div>
-        <div class="light-source source-one"></div>
-        <div class="light-source source-two"></div>
-        <div class="light-source source-three"></div>
-        <div class="stage-floor"></div>
-        <div class="stage-label"><span>FOCUS / 001</span><span>LIVE LIGHT</span></div>
+    <div class="bottom">
+      <div class="cues" role="group" aria-label="Preview the lighting">
+        <button type="button" data-cue="theatre" aria-pressed="true">Theatre</button>
+        <button type="button" data-cue="corporate" aria-pressed="false">Corporate</button>
+        <button type="button" data-cue="environmental" aria-pressed="false">Environmental</button>
       </div>
-      <p class="scroll-note"><span></span> MOVE TO SHIFT THE LIGHT</p>
-    </section>
-
-    <footer class="footer">
-      <a href="https://odomav.com/">A lighting division of Odom Audio Visual, Inc. <span aria-hidden="true">↗</span></a>
-      <span class="footer-index">ORRIN DOW <i>—</i> 2027</span>
-    </footer>
+      <p class="about">
+        <span data-for="theatre">Light that follows the story.</span>
+        <span data-for="corporate">Clear, composed light for the room and the camera.</span>
+        <span data-for="environmental">Architecture and landscape, after dark.</span>
+      </p>
+      <footer>
+        <a href="https://odomav.com/">A lighting division of Odom Audio Visual, Inc.</a>
+      </footer>
+    </div>
   </main>
 </body>
 </html>
