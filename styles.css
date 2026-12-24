@@ -38,7 +38,7 @@ footer a { display: inline-block; padding: 10px 0; color: var(--soft); text-unde
 footer a:hover { color: var(--white); }
 
 @media (max-aspect-ratio: 4/5) {
-  h1 { font-size: min(31vw, 19vh); line-height: .98; }
+  h1 { font-size: min(31vw, 19vh); line-height: .98; font-weight: 550; font-variation-settings: "opsz" 18; letter-spacing: 0; }
   h1 span { display: block; }
 }
 @media (max-width: 360px) { .cues button { font-size: .875rem; padding: 0 7px; } .cues button::after { left: 7px; right: 7px; } footer { font-size: .75rem; } }

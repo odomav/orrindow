@@ -4,7 +4,8 @@
   const motionButton = document.getElementById('motion');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const names = buttons.map((b) => b.dataset.cue);
-  const LAMPS = 6;
+  const RIG = 6; // overhead lamps; the same number again stand on the floor
+  const LAMPS = RIG * 2;
 
   // Each lamp: source x, source y, target x, target y, spread, red, green, blue, power.
   // Positions are fractions of the screen, with y = 0 at the bottom.
@@ -19,17 +20,18 @@
     ],
     corporate: [.08, .248, .416, .584, .752, .92].map((x, i) =>
       [x, 1.08, x, .24, .045, i % 2 ? .50 : .80, i % 2 ? .70 : .86, 1.0, .72]),
-    environmental: [.09, .25, .40, .60, .75, .91].map((x, i) => {
-      const teal = [.05, .85, .66];
-      const rose = [.95, .22, .50];
-      const c = i % 2 ? rose : teal;
-      return [x, .22, x, 1.0, .075, c[0], c[1], c[2], .95];
-    }),
   };
+
+  // Floor uplights never move. The environmental cue only switches them on.
+  const uplights = [.09, .25, .40, .60, .75, .91].map((x, i) => {
+    const c = i % 2 ? [.95, .22, .50] : [.05, .85, .66];
+    return [x, .22, x, 1.0, .075, c[0], c[1], c[2], .95];
+  });
 
   let cue = 'theatre';
   const lamps = cues.theatre.map((l) => l.slice());
-  let columns = 0;
+  let split = 0; // 0: overhead lamps in place, 1: parted and off stage
+  let glow = 0; // floor uplight level
   let auto = !reduced.matches;
   let paused = reduced.matches;
   let nextCue = 0;
@@ -52,7 +54,7 @@
   const fragment = `
     precision highp float;
     uniform vec2 res;
-    uniform float time, floorY, columns, spot;
+    uniform float time, floorY, glow, spot;
     uniform vec2 aim;
     uniform vec4 path[${LAMPS}];
     uniform vec4 tint[${LAMPS}];
@@ -94,7 +96,7 @@
         vec2 b = vec2(path[i].z * asp, path[i].w);
         float s = spread[i] * wide;
         float air = beam(p, a, b, s) * haze;
-        air *= mix(1., .45 + wall * 1.15, columns);
+        if (i >= ${RIG}) air *= .45 + wall * 1.15;
         float lit = air * (1. - below);
         // Where a downward beam meets the floor it leaves a pool.
         float down = step(b.y + .2, a.y);
@@ -114,7 +116,7 @@
       col += vec3(1., .92, .82) * spot * (beam(p, from, to, .06) * haze * .35 * smoothstep(to.y - .08, to.y + .08, p.y)
              + exp(-dot(r, r) * 130.) * .3);
 
-      col += columns * wall * vec3(.012, .014, .028);
+      col += glow * wall * vec3(.012, .014, .028);
       col += exp(-abs(uv.y - floorY) * 420.) * .035;
       col = 1. - exp(-col * 1.25);
       col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
@@ -140,7 +142,7 @@
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     uniforms = {};
-    ['res', 'time', 'floorY', 'columns', 'spot', 'aim', 'path', 'tint', 'spread'].forEach((n) => {
+    ['res', 'time', 'floorY', 'glow', 'spot', 'aim', 'path', 'tint', 'spread'].forEach((n) => {
       uniforms[n] = gl.getUniformLocation(program, n);
     });
     return true;
@@ -162,7 +164,7 @@
   const aim = { x: .5, y: .5, tx: .5, ty: .5, on: 0, want: 0 };
   let release = 0;
   const point = (event) => {
-    if (reduced.matches || paused) return;
+    if (reduced.matches || paused || event.target.closest('button, a')) return;
     aim.tx = event.clientX / canvas.clientWidth;
     aim.ty = 1 - event.clientY / canvas.clientHeight;
     aim.want = 1;
@@ -189,23 +191,32 @@
     const ease = still ? 1 : 1 - Math.exp(-dt * 2.6);
     const floorShift = floorY - .24;
     const path = [], tint = [], spread = [];
-    lamps.forEach((lamp, i) => {
-      cues[cue][i].forEach((value, k) => { lamp[k] += (value - lamp[k]) * ease; });
+    const outdoors = cue === 'environmental';
+    // Overhead lamps part to either side; on the way back they close in again.
+    split += ((outdoors ? 1 : 0) - split) * (still ? 1 : 1 - Math.exp(-dt * 1.6));
+    // The uplights come on once the overhead lamps are on their way out.
+    const wanted = outdoors && (still || split > .35) ? 1 : 0;
+    glow += (wanted - glow) * (still ? 1 : 1 - Math.exp(-dt * (outdoors ? 1.8 : 3.5)));
+    const add = (lamp, x, power, i) => {
       const sway = reduced.matches ? 0 : Math.sin(clock * .35 + i * 1.7) * .014;
       const up = lamp[3] > lamp[1];
-      path.push(lamp[0], up ? lamp[1] + floorShift : lamp[1], lamp[2] + sway, up ? lamp[3] : lamp[3] + floorShift);
+      path.push(lamp[0] + x, up ? lamp[1] + floorShift : lamp[1], lamp[2] + x + (up ? 0 : sway), up ? lamp[3] : lamp[3] + floorShift);
       spread.push(lamp[4]);
-      tint.push(lamp[5], lamp[6], lamp[7], lamp[8]);
+      tint.push(lamp[5], lamp[6], lamp[7], lamp[8] * power);
+    };
+    lamps.forEach((lamp, i) => {
+      if (!outdoors) cues[cue][i].forEach((value, k) => { lamp[k] += (value - lamp[k]) * ease; });
+      add(lamp, (i < RIG / 2 ? -1.3 : 1.3) * split, 1 - split * split, i);
     });
-    columns += ((cue === 'environmental' ? 1 : 0) - columns) * ease;
+    uplights.forEach((lamp, i) => add(lamp, 0, glow, i));
     aim.x += (aim.tx - aim.x) * Math.min(1, dt * 6);
     aim.y += (aim.ty - aim.y) * Math.min(1, dt * 6);
-    aim.on += ((still ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * 3));
+    aim.on += ((still || outdoors ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * 3));
 
     gl.uniform2f(uniforms.res, canvas.width, canvas.height);
     gl.uniform1f(uniforms.time, clock);
     gl.uniform1f(uniforms.floorY, floorY);
-    gl.uniform1f(uniforms.columns, columns);
+    gl.uniform1f(uniforms.glow, glow);
     gl.uniform1f(uniforms.spot, aim.on);
     gl.uniform2f(uniforms.aim, aim.x, aim.y);
     gl.uniform4fv(uniforms.path, path);
