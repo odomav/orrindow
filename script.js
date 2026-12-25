@@ -55,6 +55,9 @@
 if (name !== cue) {
       from = { lamps: lamps.map((l) => l.slice()), tilt, glow };
       progress = 0;
+      // Heads turned fully away are invisible, so preset them for the new cue
+      // now. Only fixtures that cue uses will appear as they tilt back.
+      if (tilt > .95 && name !== 'environmental') from.lamps = cues[name].map((l) => l.slice());
     }
     cue = name;
     document.body.dataset.cue = name;
