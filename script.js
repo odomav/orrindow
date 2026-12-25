@@ -51,9 +51,14 @@
   let paused = reduced.matches;
   let nextCue = 0;
 
+  const aim = { x: .5, y: .5, tx: .5, ty: .5, on: 0, want: 0 };
+  let release = 0;
   const setCue = (name) => {
 if (name !== cue) {
       from = { lamps: lamps.map((l) => l.slice()), tilt, glow };
+      // The cursor light gets out of the way so the change of cue reads cleanly.
+      aim.want = 0;
+      clearTimeout(release);
       progress = 0;
       // Heads turned fully away are invisible, so preset them for the new cue
       // now. Only fixtures that cue uses will appear as they tilt back.
@@ -197,15 +202,15 @@ if (name !== cue) {
     request();
   };
 
-  const aim = { x: .5, y: .5, tx: .5, ty: .5, on: 0, want: 0 };
-  let release = 0;
   const point = (event) => {
-    if (reduced.matches || paused || event.target.closest('button, a')) return;
+    if (reduced.matches || paused) return;
+    // It goes out over a control, and stays out while a cue is changing.
+    if (event.target.closest('button, a') || from) { aim.want = 0; return; }
     aim.tx = event.clientX / canvas.clientWidth;
     aim.ty = 1 - event.clientY / canvas.clientHeight;
     aim.want = 1;
     clearTimeout(release);
-    release = setTimeout(() => { aim.want = 0; }, 2500);
+    release = setTimeout(() => { aim.want = 0; }, 1200);
   };
   window.addEventListener('pointermove', point, { passive: true });
   window.addEventListener('pointerdown', point, { passive: true });
@@ -254,7 +259,7 @@ if (name !== cue) {
     uplights.forEach((lamp, i) => add(lamp, glow, i));
     aim.x += (aim.tx - aim.x) * Math.min(1, dt * 6);
     aim.y += (aim.ty - aim.y) * Math.min(1, dt * 6);
-    aim.on += ((still ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * 3));
+    aim.on += ((still ? 0 : aim.want) - aim.on) * (still ? 1 : Math.min(1, dt * (aim.want ? 4 : 12)));
 
     gl.uniform2f(uniforms.res, canvas.width, canvas.height);
     gl.uniform1f(uniforms.time, clock);
