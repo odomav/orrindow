@@ -57,7 +57,13 @@ if (name !== cue) {
       progress = 0;
       // Heads turned fully away are invisible, so preset them for the new cue
       // now. Only fixtures that cue uses will appear as they tilt back.
-      if (tilt > .95 && name !== 'environmental') from.lamps = cues[name].map((l) => l.slice());
+      if (tilt > .95 && name !== 'environmental') {
+        from.lamps = cues[name].map((l, i) => {
+          const lamp = l.slice();
+          [lamp[2], lamp[3]] = cues.corporate[i].slice(2, 4); // start from the reset position
+          return lamp;
+        });
+      }
     }
     cue = name;
     document.body.dataset.cue = name;
@@ -226,8 +232,13 @@ if (name !== cue) {
     const ease = smooth(0, 1, progress);
     const mix = (a, b, n) => a + (b - a) * n;
     if (from) {
-      // Heads keep their last aim while outdoors, and only tilt.
-      if (!outdoors) lamps.forEach((lamp, i) => cues[cue][i].forEach((v, k) => { lamp[k] = mix(from.lamps[i][k], v, ease); }));
+      // Outdoors the overhead heads reset to the corporate aim as they tilt away,
+      // keeping their colour and level so no other fixture comes on.
+      lamps.forEach((lamp, i) => {
+        (outdoors ? cues.corporate : cues[cue])[i].forEach((v, k) => {
+          if (!outdoors || k === 2 || k === 3) lamp[k] = mix(from.lamps[i][k], v, ease);
+        });
+      });
       tilt = mix(from.tilt, outdoors ? 1 : 0, ease);
       glow = mix(from.glow, outdoors ? 1 : 0, outdoors ? smooth(.3, 1, progress) : smooth(0, .7, progress));
       if (progress === 1) from = null;
